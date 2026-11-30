@@ -32,6 +32,8 @@ class Overlay(Overlay):
                  adc_mts_tiles,
                  bitfile_name=None,
                  sync_on_init=True,
+                 nco_dac=1000,
+                 nco_adc=1000,
                  **kwargs):
         
         # -- Identify board and set constants --
@@ -77,6 +79,8 @@ class Overlay(Overlay):
             adc_reftile = adc_mts_reftile,
             DigitalFeatureSynch=True,
             sync_on_init=sync_on_init,
+            nco_dac=nco_dac,
+            nco_adc=nco_adc,
             rfdc_parameters=self.ip_dict["rfdc"].get("parameters"),
         )
         
