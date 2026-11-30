@@ -1,4 +1,5 @@
 import os
+from importlib.metadata import version
 from setuptools import find_packages, setup
 import shutil
 
@@ -81,7 +82,7 @@ class package_installer():
               version=self.version,
               install_requires=[
                   self.pynq_version,
-                  "pynqmetadata" if self.board == "ZCU216" else "pynqmetadata<0.2.0",
+                  "pynqmetadata" if self.pynq_version == "pynq==4.0.0" else "pynqmetadata<0.2.0",
               ],
               url=self.url,
               license=self.license,
@@ -92,6 +93,8 @@ class package_installer():
               description=self.description)
 
 board = os.environ['BOARD']
+pynq4 = board == 'ZCU216' or version('pynq') == '4.0.0'
+pynq_version = 'pynq==4.0.0' if pynq4 else 'pynq>=3.1.1,<4.0.0'
 package_installer(name = "rfsoc_mts",
                   version = "0.1.0",
                   description  = "RFSoC package to aid in digital feature synchronisation of RFDC tiles using MTS framework.",
@@ -99,5 +102,5 @@ package_installer(name = "rfsoc_mts",
                   email = "ryan.provan@strath.ac.uk, rjprovan2001@gmail.com",
                   license = "None",
                   url = "https://github.com/strathsdr/rfsoc_mts",
-                  pynq_version = "pynq==4.0.0" if board == "ZCU216" else "pynq>=3.1.1,<4.0.0",
+                  pynq_version = pynq_version,
                   board = board)

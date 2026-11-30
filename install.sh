@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 
-install_zcu216() (
+install_pynq4() (
     set -euo pipefail
 
     repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-    board_dir="$repo_dir/boards/ZCU216/rfsoc_mts"
-    python3 -c 'from importlib.metadata import version; raise SystemExit(0 if version("pynq") == "4.0.0" else "ZCU216 requires PYNQ 4.0.0")'
+    board_dir="$repo_dir/boards/$BOARD/rfsoc_mts"
     if [[ ! -d "${PYNQ_JUPYTER_NOTEBOOKS:-}" || ! -f "$board_dir/bitstream/mts.xsa" ]]; then
-        echo "The ZCU216 installer needs the PYNQ notebook directory and bitstream/mts.xsa." >&2
+        echo "The installer needs the PYNQ notebook directory and the $BOARD bitstream/mts.xsa." >&2
         exit 1
     fi
 
@@ -35,11 +34,28 @@ install_zcu216() (
     python3 -m pip install --no-build-isolation .
 )
 
-export BOARD="$(tr -d '\0' < /proc/device-tree/chosen/pynq_board)"
-if [[ "$BOARD" == ZCU216 ]]; then
-    install_zcu216
-    exit $?
-fi
+BOARD="$(tr -d '\0' < /proc/device-tree/chosen/pynq_board)" || exit 1
+export BOARD
+case "$BOARD" in
+    ZCU216|ZCU208|RFSoC4x2) ;;
+    *) echo "Unsupported board: $BOARD" >&2; exit 1 ;;
+esac
+
+pynq_version="$(python3 -c 'from importlib.metadata import version; print(version("pynq"))')" || {
+    echo "Activate the board's PYNQ Python environment before installing." >&2
+    exit 1
+}
+case "$BOARD:$pynq_version" in
+    *:4.0.0)
+        install_pynq4
+        exit $?
+        ;;
+    ZCU208:3.1.1|RFSoC4x2:3.1.1) ;;
+    *)
+        echo "Unsupported PYNQ version $pynq_version for $BOARD." >&2
+        exit 1
+        ;;
+esac
 
 # Clone the PYNQ 3.1.1 image
 git clone --branch image_v3.1.1 --recursive https://github.com/Xilinx/PYNQ.git
