@@ -15,7 +15,7 @@ install_zcu216() (
     trap 'rm -rf -- "$work_dir"' EXIT
     git clone --depth 1 --branch v4.0.0 https://github.com/Xilinx/PYNQ.git "$work_dir/PYNQ"
 
-    patch="$repo_dir/boards/patches/xrfdc_mts_v2024.patch"
+    patch="$repo_dir/boards/patches/xrfdc_mts_v2025.patch"
     git -C "$work_dir/PYNQ" apply --check "$patch"
     git -C "$work_dir/PYNQ" apply "$patch"
     rfdc_package="$work_dir/PYNQ/sdbuild/packages/xrfdc/package"

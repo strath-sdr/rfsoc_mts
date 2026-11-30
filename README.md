@@ -55,7 +55,8 @@ Once installation has complete you will find the Multi-Tile Synchronisation note
 
 For ZCU216, boot the custom PYNQ 4.0.0 image and run the installer from a
 checkout containing `boards/ZCU216`. The installer uses Git, Make, GCC, and
-CMake to build the patched RFDC driver in the active PYNQ environment. It also
+CMake to build the patched RFDC driver from AMD embeddedsw `xilinx_v2025.2`
+in the active PYNQ environment. It also
 installs the CLK104 profiles. Run the setup notebook before the loopback and MTS
 demonstrator.
 
