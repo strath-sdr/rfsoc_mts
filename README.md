@@ -15,10 +15,8 @@
 | Board | PYNQ image | Vivado build | Converter rate |
 | --- | --- | --- | --- |
 | [RFSoC4x2](http://rfsoc-pynq.io/) | 3.1.1, 4.0.0 | 2024.1 | 4 GS/s |
-| [ZCU208](https://www.xilinx.com/products/boards-and-kits/zcu208.html) | 3.1.1, 4.0.0 | 2024.1 | 4 GS/s |
-| ZCU216 | 4.0.0 | 2025.2 | 2 GS/s |
-
-MTS was verified on PYNQ 4.0.0 for all three boards, including a fresh ZCU216 image.
+| [ZCU208](https://www.amd.com/en/products/adaptive-socs-and-fpgas/evaluation-boards/zcu208.html) | 3.1.1, 4.0.0 | 2024.1 | 4 GS/s |
+| [ZCU216](https://www.amd.com/en/products/adaptive-socs-and-fpgas/evaluation-boards/zcu216.html) | 4.0.0 | 2025.2 | 2 GS/s |
 
 <p align="center">
   <img src="./demonstration.gif" width="75%" height="75%" />
