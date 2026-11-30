@@ -1,4 +1,4 @@
-__author__ = "Ryan Provan"
+__author__ = "Ryan Provan, Andrew Maclellan"
 __organisation__ = "The Univeristy of Strathclyde"
 __support__ = "https://github.com/strath-sdr/rfsoc_mts"
 
