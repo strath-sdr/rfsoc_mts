@@ -1,4 +1,4 @@
-__author__ = "Ryan Provan"
+__author__ = "Ryan Provan, Andrew Maclellan"
 __organisation__ = "The Univeristy of Strathclyde"
 __support__ = "https://github.com/strath-sdr/rfsoc_mts"
 
@@ -11,8 +11,9 @@ import xrfdc
 import numpy as np
 import matplotlib.pyplot as plt
 import os
+from pathlib import Path
 
-SAMPLE_FREQ = 4000
+SAMPLE_RATE_MHZ = {'RFSoC4x2': 4000, 'ZCU208': 4000, 'ZCU216': 2000}
 
 class Overlay(Overlay):
     """
@@ -31,13 +32,20 @@ class Overlay(Overlay):
                  adc_mts_tiles,
                  bitfile_name=None,
                  sync_on_init=True,
+                 nco_dac=1000,
+                 nco_adc=1000,
                  **kwargs):
         
         # -- Identify board and set constants --
         board = os.getenv('BOARD')
+        if not board:
+            board_file = Path('/proc/device-tree/chosen/pynq_board')
+            if board_file.is_file():
+                board = board_file.read_bytes().rstrip(b'\0').decode()
         
-        if board not in ['RFSoC4x2', 'ZCU208']:
-            assert False, f"This board ({board}) is NOT supported"
+        if board not in SAMPLE_RATE_MHZ:
+            raise ValueError(f"Unsupported board: {board}")
+        self.sample_rate_mhz = SAMPLE_RATE_MHZ[board]
             
         # -- Generate default bitfile name --
         if bitfile_name is None:
@@ -59,8 +67,8 @@ class Overlay(Overlay):
             lmx_freq = lmx_freq
         )
         
-        self.rfdc.dac_tiles[dac_mts_reftile].DynamicPLLConfig(1, lmx_freq, SAMPLE_FREQ)
-        self.rfdc.adc_tiles[adc_mts_reftile].DynamicPLLConfig(1, lmx_freq, SAMPLE_FREQ)
+        self.rfdc.dac_tiles[dac_mts_reftile].DynamicPLLConfig(1, lmx_freq, self.sample_rate_mhz)
+        self.rfdc.adc_tiles[adc_mts_reftile].DynamicPLLConfig(1, lmx_freq, self.sample_rate_mhz)
         
         self.mts = MultiTileSynchronisation(
             rfdc = self.rfdc,
@@ -71,6 +79,8 @@ class Overlay(Overlay):
             adc_reftile = adc_mts_reftile,
             DigitalFeatureSynch=True,
             sync_on_init=sync_on_init,
+            nco_dac=nco_dac,
+            nco_adc=nco_adc,
         )
         
         # -- Insert your functionality below! --
