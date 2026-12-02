@@ -81,7 +81,6 @@ class Overlay(Overlay):
             sync_on_init=sync_on_init,
             nco_dac=nco_dac,
             nco_adc=nco_adc,
-            rfdc_parameters=self.ip_dict["rfdc"].get("parameters"),
         )
         
         # -- Insert your functionality below! --
