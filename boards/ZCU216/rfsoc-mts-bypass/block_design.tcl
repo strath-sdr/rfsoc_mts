@@ -51,7 +51,9 @@ set overlay_name block_design
 set list_projs [get_projects -quiet]
 if { $list_projs eq "" } {
    create_project ${overlay_name} ${overlay_name} -part xczu49dr-ffvf1760-2-e
-   set_property BOARD_PART xilinx.com:zcu216:part0:2.0 [current_project]
+   if {[llength [get_board_parts -quiet xilinx.com:zcu216:part0:2.0]]} {
+      set_property BOARD_PART xilinx.com:zcu216:part0:2.0 [current_project]
+   }
 }
 
 
