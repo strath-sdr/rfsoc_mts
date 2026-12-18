@@ -42,12 +42,16 @@ Follow the instructions below to install the Multi-Tile Synchronisation (MTS) De
   <img src="./open_terminal_window.jpg" width="50%" height="50%" />
 </p>
 
-Run the commands below in the Jupyter terminal to install the MTS demonstrator.
+Run the command below in the Jupyter terminal to install the MTS demonstrator for a classic PYNQ image:
 
 ```sh
-git clone https://github.com/strath-sdr/rfsoc_mts
-cd rfsoc_mts
-pynq install .
+pynq install git+https://github.com/strath-sdr/rfsoc_mts
+```
+
+or the following command for a PYNQ.remote image:
+
+```sh
+pynq install git+https://github.com/strath-sdr/rfsoc_mts --board <BOARD> #e.g. BOARD=RFSoC4x2
 ```
 
 Once installation is complete, you will find the notebooks and images in the Jupyter workspace directory, in a folder named `rfsoc_mts`.
