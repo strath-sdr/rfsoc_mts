@@ -76,7 +76,16 @@ class SignalCapture(DefaultHierarchy):
         
         # -- Ensure trigger is off by default --
         self.signal_capture_trigger.channel1[0].off()
+        
+        # -- Ensure capture reset is released by default --
+        self.signal_capture_trigger.channel2[0].on()
     
+    def capture_reset(self):
+        self.signal_capture_trigger.channel2[0].off()  # active low
+        sleep(0.001)
+        self.signal_capture_trigger.channel2[0].on()
+        sleep(0.001)
+
     def trigger(self):
         """Invoke AXI GPIO IP core to produce rising edge and begin a BRAM Signal Capture write."""
         self.signal_capture_trigger.channel1[0].on()
@@ -92,6 +101,7 @@ class SignalCapture(DefaultHierarchy):
             dtype=np.complex64 if iq else np.int16
         )
 
+        self.capture_reset()
         self.trigger()
         
         for channel, hier_name in enumerate(self.bram_hierarchies):

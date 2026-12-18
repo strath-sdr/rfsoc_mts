@@ -31,6 +31,9 @@ if {[get_property STATUS [get_runs synth_1]] ne "synth_design Complete!"} {
 }
 
 # Run implementation through bitstream generation.
+# The PL_SYSREF input path has a 31 ps window (see mts.xdc), so with the default strategy it can miss timing by a few ps.
+# Performance_ExtraTimingOpt closes timing for this design with Vivado 2025.2.
+set_property STRATEGY Performance_ExtraTimingOpt [get_runs impl_1]
 launch_runs impl_1 -to_step write_bitstream -jobs 6
 wait_on_run impl_1
 if {[get_property STATUS [get_runs impl_1]] ne "write_bitstream Complete!"} {

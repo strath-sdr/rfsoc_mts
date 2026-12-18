@@ -41,7 +41,7 @@ if { [string first $scripts_vivado_version $current_vivado_version] == -1 } {
 ################################################################
 
 # To test this script, run the following commands from Vivado Tcl console:
-# source block_design.tcl
+# source rfsoc_mts_script.tcl
 
 # If there is no project opened, this script will create a
 # project, but make sure you do not have an existing project
@@ -50,7 +50,7 @@ if { [string first $scripts_vivado_version $current_vivado_version] == -1 } {
 set overlay_name block_design
 set list_projs [get_projects -quiet]
 if { $list_projs eq "" } {
-   create_project  ${overlay_name} ${overlay_name} -part xczu48dr-ffvg1517-2-e
+   create_project ${overlay_name} ${overlay_name} -part xczu48dr-ffvg1517-2-e
    if {[llength [get_board_parts -quiet realdigital.org:rfsoc4x2:part0:1.0]]} {
       set_property BOARD_PART realdigital.org:rfsoc4x2:part0:1.0 [current_project]
    }
@@ -59,6 +59,7 @@ if { $list_projs eq "" } {
 set_property ip_repo_paths [file normalize "$script_folder/../../iprepo"] [current_project]
 update_ip_catalog
 add_files -fileset constrs_1 -norecurse [file join $script_folder mts.xdc]
+
 
 # CHANGE DESIGN NAME HERE
 variable design_name
@@ -227,6 +228,7 @@ proc create_hier_cell_adc_d { parentCell nameHier } {
   # Create pins
   create_bd_pin -dir I -type clk s_axis_aclk
   create_bd_pin -dir I -type rst s_axis_aresetn
+  create_bd_pin -dir I -type rst dw_aresetn
   create_bd_pin -dir I -type clk m_axis_aclk
   create_bd_pin -dir I -type rst m_axis_aresetn
   create_bd_pin -dir I trigger
@@ -292,12 +294,13 @@ proc create_hier_cell_adc_d { parentCell nameHier } {
   connect_bd_net -net clk_wiz_adc1_clk_out1  [get_bd_pins s_axis_aclk] \
   [get_bd_pins axis_clock_converter/s_axis_aclk] \
   [get_bd_pins axis_dwidth_converter/aclk]
+  connect_bd_net -net dw_aresetn_1  [get_bd_pins dw_aresetn] \
+  [get_bd_pins axis_dwidth_converter/aresetn]
   connect_bd_net -net s_axi_aresetn_1  [get_bd_pins m_axis_aresetn] \
   [get_bd_pins bram_ctrl/s_axi_aresetn] \
   [get_bd_pins axis_clock_converter/m_axis_aresetn] \
   [get_bd_pins bram_capture/axis_resetn]
   connect_bd_net -net s_axi_aresetn_2  [get_bd_pins s_axis_aresetn] \
-  [get_bd_pins axis_dwidth_converter/aresetn] \
   [get_bd_pins axis_clock_converter/s_axis_aresetn]
   connect_bd_net -net trigger_1  [get_bd_pins trigger] \
   [get_bd_pins bram_capture/trigger]
@@ -349,6 +352,7 @@ proc create_hier_cell_adc_c { parentCell nameHier } {
   # Create pins
   create_bd_pin -dir I -type clk s_axis_aclk
   create_bd_pin -dir I -type rst s_axis_aresetn
+  create_bd_pin -dir I -type rst dw_aresetn
   create_bd_pin -dir I -type clk m_axis_aclk
   create_bd_pin -dir I -type rst m_axis_aresetn
   create_bd_pin -dir I trigger
@@ -414,12 +418,13 @@ proc create_hier_cell_adc_c { parentCell nameHier } {
   connect_bd_net -net clk_wiz_adc1_clk_out1  [get_bd_pins s_axis_aclk] \
   [get_bd_pins axis_clock_converter/s_axis_aclk] \
   [get_bd_pins axis_dwidth_converter/aclk]
+  connect_bd_net -net dw_aresetn_1  [get_bd_pins dw_aresetn] \
+  [get_bd_pins axis_dwidth_converter/aresetn]
   connect_bd_net -net s_axi_aresetn_1  [get_bd_pins m_axis_aresetn] \
   [get_bd_pins bram_ctrl/s_axi_aresetn] \
   [get_bd_pins axis_clock_converter/m_axis_aresetn] \
   [get_bd_pins bram_capture/axis_resetn]
   connect_bd_net -net s_axi_aresetn_2  [get_bd_pins s_axis_aresetn] \
-  [get_bd_pins axis_dwidth_converter/aresetn] \
   [get_bd_pins axis_clock_converter/s_axis_aresetn]
   connect_bd_net -net trigger_1  [get_bd_pins trigger] \
   [get_bd_pins bram_capture/trigger]
@@ -471,6 +476,7 @@ proc create_hier_cell_adc_a { parentCell nameHier } {
   # Create pins
   create_bd_pin -dir I -type clk s_axis_aclk
   create_bd_pin -dir I -type rst s_axis_aresetn
+  create_bd_pin -dir I -type rst dw_aresetn
   create_bd_pin -dir I -type clk m_axis_aclk
   create_bd_pin -dir I -type rst m_axis_aresetn
   create_bd_pin -dir I trigger
@@ -536,12 +542,13 @@ proc create_hier_cell_adc_a { parentCell nameHier } {
   connect_bd_net -net clk_wiz_adc1_clk_out1  [get_bd_pins s_axis_aclk] \
   [get_bd_pins axis_clock_converter/s_axis_aclk] \
   [get_bd_pins axis_dwidth_converter/aclk]
+  connect_bd_net -net dw_aresetn_1  [get_bd_pins dw_aresetn] \
+  [get_bd_pins axis_dwidth_converter/aresetn]
   connect_bd_net -net s_axi_aresetn_1  [get_bd_pins m_axis_aresetn] \
   [get_bd_pins bram_ctrl/s_axi_aresetn] \
   [get_bd_pins axis_clock_converter/m_axis_aresetn] \
   [get_bd_pins bram_capture/axis_resetn]
   connect_bd_net -net s_axi_aresetn_2  [get_bd_pins s_axis_aresetn] \
-  [get_bd_pins axis_dwidth_converter/aresetn] \
   [get_bd_pins axis_clock_converter/s_axis_aresetn]
   connect_bd_net -net trigger_1  [get_bd_pins trigger] \
   [get_bd_pins bram_capture/trigger]
@@ -593,6 +600,7 @@ proc create_hier_cell_adc_b { parentCell nameHier } {
   # Create pins
   create_bd_pin -dir I -type clk s_axis_aclk
   create_bd_pin -dir I -type rst s_axis_aresetn
+  create_bd_pin -dir I -type rst dw_aresetn
   create_bd_pin -dir I -type clk m_axis_aclk
   create_bd_pin -dir I -type rst m_axis_aresetn
   create_bd_pin -dir I trigger
@@ -658,12 +666,13 @@ proc create_hier_cell_adc_b { parentCell nameHier } {
   connect_bd_net -net clk_wiz_adc1_clk_out1  [get_bd_pins s_axis_aclk] \
   [get_bd_pins axis_clock_converter/s_axis_aclk] \
   [get_bd_pins axis_dwidth_converter/aclk]
+  connect_bd_net -net dw_aresetn_1  [get_bd_pins dw_aresetn] \
+  [get_bd_pins axis_dwidth_converter/aresetn]
   connect_bd_net -net s_axi_aresetn_1  [get_bd_pins m_axis_aresetn] \
   [get_bd_pins bram_ctrl/s_axi_aresetn] \
   [get_bd_pins axis_clock_converter/m_axis_aresetn] \
   [get_bd_pins bram_capture/axis_resetn]
   connect_bd_net -net s_axi_aresetn_2  [get_bd_pins s_axis_aresetn] \
-  [get_bd_pins axis_dwidth_converter/aresetn] \
   [get_bd_pins axis_clock_converter/s_axis_aresetn]
   connect_bd_net -net trigger_1  [get_bd_pins trigger] \
   [get_bd_pins bram_capture/trigger]
@@ -748,8 +757,17 @@ proc create_hier_cell_signal_capture { parentCell nameHier } {
   set signal_capture_trigger [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_gpio:2.0 signal_capture_trigger ]
   set_property -dict [list \
     CONFIG.C_ALL_OUTPUTS {1} \
+    CONFIG.C_ALL_OUTPUTS_2 {1} \
+    CONFIG.C_DOUT_DEFAULT_2 {0x00000001} \
+    CONFIG.C_GPIO2_WIDTH {1} \
     CONFIG.C_GPIO_WIDTH {1} \
+    CONFIG.C_IS_DUAL {1} \
   ] $signal_capture_trigger
+
+
+  # Create instance: capture_dw_reset, and set properties
+  set capture_dw_reset [ create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 capture_dw_reset ]
+  set_property CONFIG.C_EXT_RST_WIDTH {4} $capture_dw_reset
 
 
   # Create interface connections
@@ -769,7 +787,15 @@ proc create_hier_cell_signal_capture { parentCell nameHier } {
   [get_bd_pins adc_b/s_axis_aresetn] \
   [get_bd_pins adc_c/s_axis_aresetn] \
   [get_bd_pins adc_d/s_axis_aresetn] \
-  [get_bd_pins adc_a/s_axis_aresetn]
+  [get_bd_pins adc_a/s_axis_aresetn] \
+  [get_bd_pins capture_dw_reset/dcm_locked]
+  connect_bd_net -net capture_dw_aresetn  [get_bd_pins capture_dw_reset/peripheral_aresetn] \
+  [get_bd_pins adc_a/dw_aresetn] \
+  [get_bd_pins adc_b/dw_aresetn] \
+  [get_bd_pins adc_c/dw_aresetn] \
+  [get_bd_pins adc_d/dw_aresetn]
+  connect_bd_net -net capture_reset_gpio  [get_bd_pins signal_capture_trigger/gpio2_io_o] \
+  [get_bd_pins capture_dw_reset/ext_reset_in]
   connect_bd_net -net s_axi_aclk_1  [get_bd_pins m_axis_aclk] \
   [get_bd_pins adc_b/m_axis_aclk] \
   [get_bd_pins adc_a/m_axis_aclk] \
@@ -788,7 +814,8 @@ proc create_hier_cell_signal_capture { parentCell nameHier } {
   [get_bd_pins adc_b/s_axis_aclk] \
   [get_bd_pins adc_d/s_axis_aclk] \
   [get_bd_pins adc_a/s_axis_aclk] \
-  [get_bd_pins adc_c/s_axis_aclk]
+  [get_bd_pins adc_c/s_axis_aclk] \
+  [get_bd_pins capture_dw_reset/slowest_sync_clk]
   connect_bd_net -net trig_cap_1  [get_bd_pins signal_capture_trigger/gpio_io_o] \
   [get_bd_pins adc_b/trigger] \
   [get_bd_pins adc_c/trigger] \
