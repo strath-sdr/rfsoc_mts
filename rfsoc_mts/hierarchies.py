@@ -30,12 +30,22 @@ class SignalPlayer(DefaultHierarchy):
         self.gpio_enable.channel1[0].off()
         
     def load_signal(self, signal):
-        """Load a PS generated signal into the Signal Player's BRAM"""
-        signal_array = np.zeros(self.length)
-        signal_array[0::2] = signal.real
-        signal_array[1::2] = signal.imag
-        
-        self._mmio_array[:] = np.int16(signal_array)
+        """Load a PS generated signal into the Signal Player's BRAM (real or interleaved I/Q)."""
+        signal = np.asarray(signal)
+        iq = np.iscomplexobj(signal)
+        sample_count = self.length // 2 if iq else self.length
+        if signal.ndim != 1 or signal.size != sample_count:
+            sample_type = "complex" if iq else "real"
+            raise ValueError(f"Expected {sample_count} {sample_type} samples.")
+
+        signal_array = np.empty(self.length, dtype=np.int16)
+        if iq:
+            signal_array[0::2] = signal.real
+            signal_array[1::2] = signal.imag
+        else:
+            signal_array[:] = signal.real
+
+        self._mmio_array[:] = signal_array
         
     
     @staticmethod
@@ -66,25 +76,41 @@ class SignalCapture(DefaultHierarchy):
         
         # -- Ensure trigger is off by default --
         self.signal_capture_trigger.channel1[0].off()
+        
+        # -- Ensure capture reset is released by default --
+        self.signal_capture_trigger.channel2[0].on()
     
+    def capture_reset(self):
+        self.signal_capture_trigger.channel2[0].off()  # active low
+        sleep(0.001)
+        self.signal_capture_trigger.channel2[0].on()
+        sleep(0.001)
+
     def trigger(self):
         """Invoke AXI GPIO IP core to produce rising edge and begin a BRAM Signal Capture write."""
         self.signal_capture_trigger.channel1[0].on()
         self.signal_capture_trigger.channel1[0].off()
     
-    def capture_adc(self):
-        """Captures samples from all detected sub-hierarchies and writes them to their respective Signal Capture BRAM."""
+    def capture_adc(self, iq=True):
+        """Captures samples from all detected sub-hierarchies and writes them to their respective Signal Capture BRAM.
+        Returns real samples when iq=False.
+        """
+        sample_count = self.length // 2 if iq else self.length
         buffer = np.zeros(
-            (self.num_channels, int(self.length/2)),
-            dtype=np.complex64
+            (self.num_channels, sample_count),
+            dtype=np.complex64 if iq else np.int16
         )
 
+        self.capture_reset()
         self.trigger()
         
         for channel, hier_name in enumerate(self.bram_hierarchies):
             mmio_array = self._mmio_arrays[hier_name]
 
-            buffer[channel] = mmio_array[0::2] + 1j * mmio_array[1::2]
+            if iq:
+                buffer[channel] = mmio_array[0::2] + 1j * mmio_array[1::2]
+            else:
+                buffer[channel] = mmio_array
             
         return buffer
     

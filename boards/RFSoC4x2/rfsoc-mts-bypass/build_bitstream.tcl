@@ -40,4 +40,4 @@ if {[get_property STATUS [get_runs impl_1]] ne "write_bitstream Complete!"} {
 # Export the hardware platform with the bitstream.
 # TODO: remove bitstream directory and add .xsa, .bit, .hwh to the .gitignore
 file mkdir bitstream
-write_hw_platform -fixed -include_bit -force -file bitstream/mts.xsa
+write_hw_platform -fixed -include_bit -force -file bitstream/mts-bypass.xsa

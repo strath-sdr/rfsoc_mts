@@ -1,4 +1,4 @@
-overlay_name := rfsoc-mts
+overlay_name := block_design
 
 all: build
 
