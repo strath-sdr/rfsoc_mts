@@ -1,0 +1,1 @@
+recursive-include boards */notebooks/*.ipynb */notebooks/images/* */xrfclk/*.txt */rfsoc-mts-*/bitstream/*.xsa

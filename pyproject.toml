@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rfsoc_mts"
+dynamic = ["version", "description", "authors", "license", "urls", "entry-points"]
+dependencies = [
+    "pynq>=4.1.0",
+    "pynqmetadata",
+    "numpy",
+    "matplotlib",
+]

@@ -1,103 +1,74 @@
 import os
-from setuptools import find_packages, setup
 import shutil
+from pathlib import Path
 
-board_notebooks_dir = os.environ['PYNQ_JUPYTER_NOTEBOOKS']
-board_project_dir = os.path.join(board_notebooks_dir, 'rfsoc_mts')
+from setuptools import find_packages, setup
+from setuptools.command.build_py import build_py
 
-class package_installer():
-    def __init__(self,
-                 name,
-                 version,
-                 description,
-                 author,
-                 email,
-                 license,
-                 url,
-                 pynq_version,
-                 board):
-        
-        args = locals()
-        for key in args:
-            if key != 'self':
-                setattr(self, key, args[key])
-        self.check_board()
-        self.copy_projects()
-        self.copy_notebooks()
-        self.run_setup()
-        self.copy_modules()
 
-    def check_board(self):
-        """Check (1) the board is supported by the repository, and (2) the Jupyter Notebook directory exists"""
-        if not os.path.isdir(f'boards/{self.board}/{self.name}'):
-            raise ValueError("Board {} is not supported.".format(self.board))
-        if not os.path.isdir(board_notebooks_dir):
+class BoardBuild(build_py):
+    def run(self):
+        # Identify the board.
+        board = os.getenv('BOARD')
+        if not board:
+            board_file = Path('/proc/device-tree/chosen/pynq_board')
+            if board_file.is_file():
+                board = board_file.read_bytes().rstrip(b'\0\n').decode()
+
+        if board not in ('RFSoC4x2', 'ZCU208', 'ZCU216'):
             raise ValueError(
-                "Directory {} does not exist.".format(board_notebooks_dir))
-        
-    def copy_projects(self):
-        cwd = os.getcwd()
+                'Set BOARD to RFSoC4x2, ZCU208 or ZCU216 before building.'
+            )
 
-        for directory in ['notebooks', 'bitstream']:
-            src = os.path.join(cwd, 'boards', self.board, self.name, directory)
-            dst = os.path.join(cwd, self.name, directory)
+        # Check the required bitstreams and clock files.
+        source = Path('boards') / board
+        bitstreams = [
+            source / f'rfsoc-mts-{design}/bitstream/mts-{design}.xsa'
+            for design in ('bypass', 'mixers')
+        ]
+        clocks = [
+            source / 'xrfclk' / name
+            for name in ('LMK04828_500.0.txt', 'LMX2594_500.0.txt')
+        ]
+        missing = [str(path) for path in bitstreams + clocks if not path.is_file()]
+        if missing:
+            raise FileNotFoundError(
+                'Required board files are missing: ' + ', '.join(missing)
+            )
 
-            if os.path.isdir(src):
-                shutil.copytree(src, dst, dirs_exist_ok=True)
+        # Clear board data from any previous build before copying this board's files.
+        target = Path(self.build_lib)
+        for directory in ('rfsoc_mts/notebooks', 'rfsoc_mts/bitstream', 'xrfclk'):
+            shutil.rmtree(target / directory, ignore_errors=True)
+        super().run()
 
-    def copy_notebooks(self):
-        """Copy notebooks into the Jupyter directory"""
-        src_nb_dir = os.path.join('boards', self.board, self.name, 'notebooks')
-        dst_nb_dir = os.path.join(board_project_dir)
-        shutil.copytree(src_nb_dir, dst_nb_dir, dirs_exist_ok=True)
-                
-    def generate_pkg_dirs(self):
-        """All files copied over from subdirs via copy_projects are acquired and included in package data"""
-        data_files = []
-        for directory in os.walk(os.path.join(os.getcwd(), self.name)):
-            for file in directory[2]:
-                data_files.append("".join([directory[0],"/",file]))
-        return data_files
-    
-    def copy_modules(self):
-        dst_modules = os.path.join(board_project_dir, 'modules')
-        os.makedirs(dst_modules, exist_ok=True)
+        # Copy the notebooks and images.
+        shutil.copytree(
+            source / 'notebooks',
+            target / 'rfsoc_mts/notebooks',
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns('.ipynb_checkpoints', '__pycache__'),
+        )
 
-        # Copy only Python files from ./rfsoc_mts directly into modules/
-        for fname in os.listdir(self.name):
-            src = os.path.join(self.name, fname)
-            dst = os.path.join(dst_modules, fname)
+        # Copy bitstreams into rfsoc_mts and clock files into xrfclk.
+        for path in bitstreams + clocks:
+            directory = 'xrfclk' if path in clocks else 'rfsoc_mts/bitstream'
+            destination = target / directory / path.name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
 
-            if os.path.isfile(src) and fname.endswith('.py'):
-                shutil.copy2(src, dst)
 
-        # Copy only bitstream into modules/rfsoc_mts/bitstream
-        src_bitstream = os.path.join('boards', self.board, self.name, 'bitstream')
-        dst_bitstream = os.path.join(dst_modules, 'bitstream')
-        shutil.copytree(src_bitstream, dst_bitstream, dirs_exist_ok=True)
-    
-    def run_setup(self):
-        setup(name=self.name,
-              version=self.version,
-              install_requires=[
-                  self.pynq_version,
-                  "pynqmetadata" if self.board == "ZCU216" else "pynqmetadata<0.2.0",
-              ],
-              url=self.url,
-              license=self.license,
-              author=self.author,
-              author_email=self.email,
-              packages=find_packages(),
-              package_data={'': self.generate_pkg_dirs()},
-              description=self.description)
-
-board = os.environ['BOARD']
-package_installer(name = "rfsoc_mts",
-                  version = "0.1.0",
-                  description  = "RFSoC package to aid in digital feature synchronisation of RFDC tiles using MTS framework.",
-                  author = "Ryan Provan",
-                  email = "ryan.provan@strath.ac.uk, rjprovan2001@gmail.com",
-                  license = "None",
-                  url = "https://github.com/strathsdr/rfsoc_mts",
-                  pynq_version = "pynq==4.0.0" if board == "ZCU216" else "pynq>=3.1.1,<4.0.0",
-                  board = board)
+setup(
+    version='0.1.0',
+    description='RFSoC multi-tile and digital feature synchronisation demonstrations.',
+    author='Ryan Provan',
+    author_email='ryan.provan@strath.ac.uk, rjprovan2001@gmail.com',
+    license='BSD-3-Clause',
+    url='https://github.com/strath-sdr/rfsoc_mts',
+    packages=find_packages(include=['rfsoc_mts', 'rfsoc_mts.*']),
+    entry_points={
+        'pynq.notebooks': ['rfsoc_mts = rfsoc_mts.notebooks'],
+        'pynq.overlays': ['rfsoc_mts = rfsoc_mts.bitstream'],
+    },
+    cmdclass={'build_py': BoardBuild},
+)
