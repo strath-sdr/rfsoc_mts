@@ -65,12 +65,7 @@ This project can be built with Vivado from the command line. Open Vivado 2025.2 
 ```sh
 cd /<repository-location>/boards/<board-name>/rfsoc-mts-bypass/
 ```
-Use `rfsoc-mts-mixers/` instead for the fine mixer design. Run `make block_design` to create only the Vivado project, or build the project and bitstream with:
-```sh
-make all
-```
-
-Alternatively, run the entire project build:
+Use `rfsoc-mts-mixers/` instead for the fine mixer design. Run `make block_design` to create only the Vivado project, alternatively run the entire project build:
 ```sh
 make all
 ```
