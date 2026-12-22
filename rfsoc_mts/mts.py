@@ -14,37 +14,47 @@ class MultiTileSynchronisation():
     def __init__(
         self,
         rfdc,
-        clkwiz,
-        dac_active=0b1111,
-        adc_active=0b1111,
-        dac_reftile=0,
-        adc_reftile=0,
+        dac_tiles=0b1111,
+        adc_tiles=0b1111,
+        dac_reftile=None,
+        adc_reftile=None,
         nco_dac=1000,
         nco_adc=1000,
         DigitalFeatureSynch=False,
         sync_on_init=True
     ):
-        
+        """
+        Configure and synchronise RFSoC RF-ADC and RF-DAC tiles using
+        Multi-Tile Synchronisation (MTS). Optional digital feature
+        synchronisation is supported for designs that employ digital fine
+        mixers.
+
+        Args:
+            rfdc: PYNQ RFDC driver object.
+            dac_tiles: Bitmask describing DAC tiles to synchronise.
+            adc_tiles: Bitmask describing ADC tiles to synchronise.
+            dac_reftile: MTS reference DAC tile; inferred from clock routing
+                if None.
+            adc_reftile: MTS reference ADC tile; inferred from clock routing
+                if None.
+            nco_dac: DAC NCO frequency in MHz.
+            nco_adc: ADC NCO frequency in MHz.
+            DigitalFeatureSynch: Enable Digital Feature Synchronisation.
+            sync_on_init: Synchronise during initialisation.
+        """
+
         # -- Init attributes --
-        self.rfdc = rfdc # pynq rfdc object
-        self.clkwiz = clkwiz # clkwiz used in MTS PL_SYSREF capture
-        self.dac_active = dac_active # bitmask describing dac tiles to synch
-        self.adc_active = adc_active # bitmask describing adc tiles to synch
-        self.dac_reftile = dac_reftile # tile whose sampling clock drives all dac mts tiles
-        self.adc_reftile = adc_reftile # tile whose sampling clock drives all adc mts tiles
-        self.dfs_en = DigitalFeatureSynch # Digital Feature Synchronisation enable
-        self.rfdc_dict = self._discover_rfdcs(dac_active, adc_active) # Identify current board's RFDCs relative to MTS bitmasks
-        
-        # -- Reset MTS clkwiz --
-        self.clkwiz.mmio.write_reg(0x0000, 0x000A) # necessary else adc won't synch consistently
-        
-        # -- Get DAC and ADC NCO frequencies --
+        self.rfdc = rfdc
         self._nco_dac = nco_dac
         self._nco_adc = nco_adc
+
+        # -- Configure MTS --
+        self.configure_mts(dac_tiles, adc_tiles, dac_reftile, adc_reftile)
+        self.dfs_en |= DigitalFeatureSynch
         
         # -- Synchronise on initilisation --
         if sync_on_init:
-            self.mts_sync(nco_dac, nco_adc)
+            self.mts_sync()
     
     @property
     def nco_adc(self):
@@ -59,149 +69,173 @@ class MultiTileSynchronisation():
     @nco_dac.setter
     def nco_dac(self, fc):
         self._sync_nco_dac(fc)
-    
-    def mts_sync(self, dac=None, adc=None):
-        """Synchronises gearbox FIFOs and digital features (if required) for ALL active ADCs/DACs in one step.
-        """
-        self._sync_fifos() # Synchronise gearbox FIFOs
-        
-        if self.dfs_en: # Synchronise digital features
-            if dac is not None:
-                self.nco_dac = dac
-            if adc is not None:
-                self.nco_adc = adc
-                
-    def report_latency(self):
-        """Reports MTS config (gearbox FIFO) latencies for all enabled RFDCs.
-        """
-        reports = [
-            ("DAC", self.rfdc.dac_mts_config, self.rfdc_dict["DAC"]),
-            ("ADC", self.rfdc.adc_mts_config, self.rfdc_dict["ADC"]),
-        ]
 
-        for name, config, tile_dict in reports:
-            for n in tile_dict:
-                print(f"--- {name} Tile {n} report ---")
-                print(f"  Latency:\t{config.Latency[n]}")
-                print(f"  Offset:\t{config.Offset[n]}")
-                print(f"  DTC Code:\t{config.DTC_Set_T1.DTC_Code[n]}")
-                print(f"  Num Windows:\t{config.DTC_Set_T1.Num_Windows[n]}")
-                print(f"  Max Gap:\t{config.DTC_Set_T1.Max_Gap[n]}")
-                print(f"  Min Gap:\t{config.DTC_Set_T1.Min_Gap[n]}")
-                print(f"  Max Overlap:\t{config.DTC_Set_T1.Max_Overlap[n]}\n")
-                
-    def _sync_fifos(self, dac_target=-1, adc_target=-1):
-        """Synchronises gearbox FIFOs of the enabled RF-ADC and RF-DAC tiles using the MTS.
+    def configure_mts(self, dac_tiles, adc_tiles, dac_reftile=None, adc_reftile=None):
+        """Configures MTS for the specified DAC/ADC tiles and reference tiles.
         """
-        # -- Initialise MTS for DAC & ADC tiles --
-        self.rfdc.dac_mts_init(RefTile=self.dac_reftile)
-        self.rfdc.dac_mts_config.Tiles = self.dac_active # group defined in binary 0b1111
-        self.rfdc.dac_mts_config.Target_Latency = dac_target 
-        
-        self.rfdc.adc_mts_init(RefTile=self.adc_reftile)
-        self.rfdc.adc_mts_config.Tiles = self.adc_active
-        self.rfdc.adc_mts_config.Target_Latency = adc_target
-        
-        # -- Synchronise DAC & ADC tiles --
-        self.rfdc.mts_sysref_enable(SysRefEnable=True) # Ensure SYSREF capture is enabled
-        sleep(0.1)
-        self.rfdc.dac_mts_sync()
-        self.rfdc.adc_mts_sync()
+        # -- Discover RFDC tiles/blocks against bitmasks --
+        self.dfs_en = False
+        self.dac_dict = self._discover_rfdcs(self.rfdc.dac_tiles, dac_tiles)
+        self.adc_dict = self._discover_rfdcs(self.rfdc.adc_tiles, adc_tiles)
+        self.dac_tiles = sum(1 << tile for tile in self.dac_dict['Tiles']) # Removing disabled DAC tiles
+        self.adc_tiles = sum(1 << tile for tile in self.adc_dict['Tiles']) # Removing disabled ADC tiles
+
+        ## -- Initialise MTS config for DAC/ADC tiles --
+        self.dac_reftile = self._discover_reftile(xrfdc.DAC_TILE) if dac_reftile is None else dac_reftile
+        self.adc_reftile = self._discover_reftile(xrfdc.ADC_TILE) if adc_reftile is None else adc_reftile
+        self.dac_config = self.rfdc.MultiConverter_Init(RefTile=self.dac_reftile)
+        self.dac_config['Tiles'] = self.dac_tiles
+        self.adc_config = self.rfdc.MultiConverter_Init(RefTile=self.adc_reftile)
+        self.adc_config['Tiles'] = self.adc_tiles
+
+        self.rfdc.MTS_Sysref_Config(self.dac_config, self.adc_config,
+                                    xrfdc.MTS_SYSREF_ENABLE) # Ensure SYSREF capture is enabled
+    
+    def mts_sync(self, DacTargetLatency=-1, AdcTargetLatency=-1):
+        """Synchronises gearbox FIFOs and digital features (if required) for
+        active tiles/blocks.
+        """
+        self.dac_config['Target_Latency'] = DacTargetLatency
+        self.adc_config['Target_Latency'] = AdcTargetLatency
+
+        # -- Synchronise Gearbox FIFOs --
+        self.dac_config = self.rfdc.MultiConverter_Sync(xrfdc.DAC_TILE, self.dac_config)
+        self.adc_config = self.rfdc.MultiConverter_Sync(xrfdc.ADC_TILE, self.adc_config)
         
         # -- Disable SYSREF capture (no longer necessary) --
         sleep(0.1)
-        self.rfdc.mts_sysref_enable(SysRefEnable=False)
+        self.rfdc.MTS_Sysref_Config(self.dac_config, self.adc_config, xrfdc.MTS_SYSREF_DISABLE)
+
+        # -- Synchronise digital features --
+        if self.dfs_en:
+            # TODO: Read NCO frequencies from selected tiles; the clock reference may be outside these dictionaries.
+            dac_block = next(iter(self.dac_dict['Tiles'][self.dac_reftile]['Blocks']))
+            adc_block = next(iter(self.adc_dict['Tiles'][self.adc_reftile]['Blocks']))
+            self.nco_dac = self.rfdc.dac_tiles[self.dac_reftile].blocks[dac_block].MixerSettings['Freq']
+            self.nco_adc = -self.rfdc.adc_tiles[self.adc_reftile].blocks[adc_block].MixerSettings['Freq']
+            
+                      
+    def report_mts(self):
+        """Reports MTS results for all enabled RFDCs.
+        """
+        reports = [
+            ("DAC", self.dac_config, self.dac_dict),
+            ("ADC", self.adc_config, self.adc_dict),
+        ]
+
+        for name, config, converter_dict in reports:
+            for n in converter_dict['Tiles']:
+                print(f"--- {name} Tile {n} report ---")
+                print(f"  Latency:\t{config['Latency'][n]}")
+                print(f"  Offset:\t{config['Offset'][n]}")
+                print(f"  DTC Code:\t{config['DTC_Set_T1']['DTC_Code'][n]}")
+                print(f"  Num Windows:\t{config['DTC_Set_T1']['Num_Windows'][n]}")
+                print(f"  Max Gap:\t{config['DTC_Set_T1']['Max_Gap'][n]}")
+                print(f"  Min Gap:\t{config['DTC_Set_T1']['Min_Gap'][n]}")
+                print(f"  Max Overlap:\t{config['DTC_Set_T1']['Max_Overlap'][n]}\n")
+
                 
     def _sync_nco_dac(self, freq, nyquist_zone=1):
         """Sets/resets enabled RF-DAC NCO frequency/phase on the SYSREF trigger.
         """
-        self.rfdc.mts_sysref_enable(SysRefEnable=False) # Ensure SYSREF capture is disabled
+        self.rfdc.MTS_Sysref_Config(self.dac_config, self.adc_config, xrfdc.MTS_SYSREF_DISABLE) # Ensure SYSREF capture is disabled
         
         # -- Set DAC NCO frequency --
-        for t, blocks in self.rfdc_dict["DAC"].items():
+        for t, tile_data in self.dac_dict['Tiles'].items():
             tile = self.rfdc.dac_tiles[t]
-            for b in blocks:
-                block = tile.blocks[b]
-                block.NyquistZone = nyquist_zone
-                block.MixerSettings = {
-                    "CoarseMixFreq": xrfdc.COARSE_MIX_BYPASS,
-                    "EventSource": xrfdc.EVNT_SRC_SYSREF,
-                    "FineMixerScale": xrfdc.MIXER_SCALE_1P0,
-                    "Freq": freq,
-                    "MixerMode": xrfdc.MIXER_MODE_C2R,
-                    "MixerType": xrfdc.MIXER_TYPE_FINE,
-                    "PhaseOffset": 0.0,
-                }
-                block.ResetNCOPhase()
-                tile.SetupFIFO(True)
+            for b, datapath in tile_data['Blocks'].items():
+                if datapath['FineMixers']:
+                    block = tile.blocks[b]
+                    block.NyquistZone = nyquist_zone
+                    block.MixerSettings['EventSource'] = xrfdc.EVNT_SRC_SYSREF
+                    block.MixerSettings['Freq'] = freq
+                    block.ResetNCOPhase()
         self._nco_dac = freq
         self._trigger_sysref() # Invoke a rising edge on the sysref signal
             
     def _sync_nco_adc(self, freq, nyquist_zone=1):
         """Sets/resets enabled RF-ADC NCO frequency/phase on the SYSREF trigger.
         """
-        self.rfdc.mts_sysref_enable(SysRefEnable=False) # Ensure SYSREF capture is disabled
+        self.rfdc.MTS_Sysref_Config(self.dac_config, self.adc_config, xrfdc.MTS_SYSREF_DISABLE) # Ensure SYSREF capture is disabled
         
         # -- Set ADC NCO frequency --
-        for t, blocks in self.rfdc_dict["ADC"].items():
+        for t, tile_data in self.adc_dict['Tiles'].items():
             tile = self.rfdc.adc_tiles[t]
-            for b in blocks:
-                block = tile.blocks[b]
-                block.NyquistZone = nyquist_zone
-                block.MixerSettings = {
-                    "CoarseMixFreq": xrfdc.COARSE_MIX_BYPASS,
-                    "EventSource": xrfdc.EVNT_SRC_SYSREF,
-                    "FineMixerScale": xrfdc.MIXER_SCALE_1P0,
-                    "Freq": -freq,
-                    "MixerMode": xrfdc.MIXER_MODE_R2C,
-                    "MixerType": xrfdc.MIXER_TYPE_FINE,
-                    "PhaseOffset": 0.0,
-                }
-                block.ResetNCOPhase()
-                tile.SetupFIFO(True)
+            for b, datapath in tile_data['Blocks'].items():
+                if datapath['FineMixers']:
+                    block = tile.blocks[b]
+                    block.NyquistZone = nyquist_zone
+                    block.MixerSettings['EventSource'] = xrfdc.EVNT_SRC_SYSREF
+                    block.MixerSettings['Freq'] = -freq
+                    block.ResetNCOPhase()
         self._nco_adc = freq
         self._trigger_sysref() # Invoke a rising edge on the sysref signal
         
     def _trigger_sysref(self):
         """Briefly toggles SYSREF capture to invoke a rising edge
         """
-        self.rfdc.mts_sysref_enable(SysRefEnable=True)
+        self.rfdc.MTS_Sysref_Config(self.dac_config, self.adc_config, xrfdc.MTS_SYSREF_ENABLE)
         sleep(0.1)
-        self.rfdc.mts_sysref_enable(SysRefEnable=False)
-        
-    def _discover_rfdcs(self, dac_bitmask=0b000, adc_bitmask=0b000):
-        """Function to identify which of the desired MTS DAC/ADC tiles are actually enabled in the hardawre design.
+        self.rfdc.MTS_Sysref_Config(self.dac_config, self.adc_config, xrfdc.MTS_SYSREF_DISABLE)
+
+    def _discover_reftile(self, converter_type):
+        """Infer the MTS reference tile from the active tiles' clock routing.
         """
-        rfdc_dict = {"DAC": {}, "ADC": {}}
+        converter_dict = self.dac_dict if converter_type == xrfdc.DAC_TILE else self.adc_dict
+        tiles = converter_dict['Tiles'].keys()
+        if not tiles:
+            return 0
 
-        # -- Discover DAC tiles --
-        for tile, active in enumerate(bin(dac_bitmask)[-4:][::-1]):
-            blocks = []
+        # -- Discover clock distributions for the active tiles --
+        tile_sources = {}
+        clock_forwarding = False
+        for dist in self.rfdc.ClkDistribution['Distributions']:
+            if dist['SourceTileId'] == 0xFF:
+                continue
+            for tile in tiles:
+                if dist['SampleRates'][converter_type][tile] > 0:
+                    tile_sources[tile] = (dist['SourceType'], dist['SourceTileId'])
+                    if dist['DistributedClock'] != 0:
+                        clock_forwarding = True
 
-            if active == '1':
-                for block in range(4):
-                    try:
-                        _ = self.rfdc.dac_tiles[tile].blocks[block].MixerSettings
-                        blocks.append(block)
-                    except (RuntimeError, IndexError):
-                        pass
+        # Every selected tile must have a known clock source.
+        if len(tile_sources) != len(tiles):
+            raise ValueError("Clock routing could not be determined for all selected tiles.")
 
-                if blocks:
-                    rfdc_dict["DAC"][tile] = tuple(blocks)
+        # Independent clocks use reference tile 0.
+        if not clock_forwarding:
+            return 0
 
-        # -- Discover ADC tiles --
-        for tile, active in enumerate(bin(adc_bitmask)[-4:][::-1]):
-            blocks = []
+        # Forwarded clocks must share one source across all selected tiles.
+        sources = set(tile_sources.values())
+        if len(sources) != 1:
+            raise ValueError("Selected tiles use multiple clock distributions; specify an MTS reference tile.")
 
-            if active == '1':
-                for block in range(4):
-                    try:
-                        _ = self.rfdc.adc_tiles[tile].blocks[block].MixerSettings
-                        blocks.append(block)
-                    except (RuntimeError, IndexError):
-                        pass
+        source_type, source_tile = sources.pop()
+        if source_type != converter_type:
+            raise ValueError("Clock supplied by another converter type; specify an MTS reference tile.")
 
-                if blocks:
-                    rfdc_dict["ADC"][tile] = tuple(blocks)
+        return source_tile
 
-        return rfdc_dict        
+    def _discover_rfdcs(self, converter, mask):
+        """Find converter tiles/blocks within the mask which areenabled and
+        configured for MTS.
+        """
+        converter_dict = {}
+
+        # -- Discover DAC/ADC tiles --
+        for tile, driver in enumerate(converter):
+            if not (mask & (1 << tile)) or driver.CheckTileEnabled() != 0 or not driver.MTSEnable:
+                continue
+            blocks = {}
+            for block in range(4):
+                if driver.blocks[block].CheckBlockEnabled() != 0:
+                    continue
+                fine_mixers = driver.blocks[block].MixerSettings['MixerType'] == xrfdc.MIXER_TYPE_FINE
+                blocks[block] = {'FineMixers': fine_mixers}
+                if fine_mixers:
+                    self.dfs_en = True
+            if blocks:
+                converter_dict[tile] = {'Blocks': blocks}
+
+        return {'Tiles': converter_dict}
